@@ -1,3 +1,10 @@
+/**
+ * TODO: 统一处理后端错误
+ * 401：token 过期 → 清理登录态 → 跳登录
+ * 403：无权限 → toast 提示
+ * 422/400：参数校验失败 → 表单提示
+ * 500：系统错误 → toast 提示
+ */
 import axios from "axios"
 import { useUserStore } from "@/stores/user"
 

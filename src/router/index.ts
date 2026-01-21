@@ -10,7 +10,7 @@ const router = createRouter({
       component: () => import("@/layouts/AdminLayout.vue"),
       children: [
         { path: "", redirect: "/approve" },
-        { path: "approve", component: () => import("@/views/approve/index.vue"), meta: { perm: "APPROVE_HANDLE" } },
+        { path: "approve", component: () => import("@/views/approve/index.vue")},
         { path: "mine", component: () => import("@/views/mine/index.vue") },
         { path: "records", component: () => import("@/views/records/index.vue"), meta: { perm: "RECORD_VIEW" } },
         { path: "users", component: () => import("@/views/users/index.vue"), meta: { perm: "USER_MANAGE" } },
