@@ -1,6 +1,307 @@
 <template>
-  <el-card>
-    <div style="font-weight:700;">用户管理</div>
-    <div style="margin-top:8px;color:#909399;">Day1 占位页：Day3 做列表 + 审批弹窗</div>
-  </el-card>
+  <div class="user-page">
+    <!-- 顶部：搜索 + 新增 -->
+    <div class="toolbar">
+      <div class="left">
+        <el-input
+          v-model="query.keyword"
+          placeholder="搜索：用户名 / 姓名"
+          clearable
+          style="width: 260px"
+          @keyup.enter="onSearch"
+          @clear="onSearch"
+        />
+      </div>
+
+      <div class="right">
+        <el-button type="primary" @click="openCreate">新增用户</el-button>
+      </div>
+    </div>
+
+    <!-- 表格 -->
+    <el-table :data="tableData" v-loading="loading" border style="width: 100%">
+      <el-table-column prop="userName" label="用户名" width="140" />
+      <el-table-column prop="name" label="姓名" min-width="140" />
+
+     <el-table-column label="权限" min-width="260">
+  <template #default="{ row }">
+    <el-space wrap>
+      <el-tag
+        v-for="code in row.permCodes"
+        :key="code"
+        size="small"
+      >
+        {{ permName(code) }}
+      </el-tag>
+    </el-space>
+    <span v-if="!row.permCodes?.length" class="muted">无</span>
+  </template>
+</el-table-column>
+
+
+      <el-table-column prop="createdAt" label="创建时间" width="150" />
+
+      <el-table-column label="操作" width="220" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button link type="primary" @click="onResetPwd(row)">重置密码</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <!-- 分页 -->
+    <div class="pager">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[5, 10, 20, 50]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="refresh"
+        @size-change="onSizeChange"
+      />
+    </div>
+
+    <!-- 新增/编辑弹窗 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogMode === 'create' ? '新增用户' : '编辑用户'"
+      width="650px"
+      :close-on-click-modal="false"
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+        <el-form-item label="用户名" prop="userName">
+          <el-input
+            v-model="form.userName"
+            placeholder="请输入用户名"
+            maxlength="50"
+            show-word-limit
+            :disabled="dialogMode === 'edit'"
+          />
+        </el-form-item>
+
+        <el-form-item label="姓名" prop="name">
+          <el-input v-model="form.name" placeholder="请输入姓名" maxlength="50" show-word-limit />
+        </el-form-item>
+
+        <el-form-item label="权限" prop="permCodes">
+          <el-checkbox-group v-model="form.permCodes">
+            <el-checkbox v-for="p in PERMS" :key="p.code" :label="p.code">
+              {{ p.name }}
+            </el-checkbox>
+          </el-checkbox-group>
+          <div class="muted tip">至少选择 1 项权限（按你业务可改成允许为空）</div>
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitLoading" @click="submitUser">
+          {{ dialogMode === "create" ? "创建" : "保存" }}
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
 </template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref, watch } from "vue"
+import type { FormInstance, FormRules } from "element-plus"
+import { ElMessage, ElMessageBox } from "element-plus"
+
+import { PERMS } from "@/constants/dict"
+import { getUsers, createUser, updateUser, resetPassword } from "@/api/user"
+import type { UserItem } from "@/mock/userdb"
+
+const loading = ref(false)
+const total = ref(0)
+const tableData = ref<UserItem[]>([])
+
+const query = reactive({
+  page: 1,
+  size: 10,
+  keyword: "",
+})
+
+function refresh() {
+  loading.value = true
+  try {
+    const res = getUsers({
+      page: query.page,
+      size: query.size,
+      keyword: query.keyword || undefined,
+    })
+    tableData.value = res.list
+    total.value = res.total
+  } finally {
+    loading.value = false
+  }
+}
+
+function onSearch() {
+  query.page = 1
+  refresh()
+}
+
+function onSizeChange() {
+  query.page = 1
+  refresh()
+}
+function permName(code: string) {
+  return PERMS.find((p) => p.code === code)?.name ?? code
+}
+
+// ----------------- 新增/编辑弹窗 -----------------
+type DialogMode = "create" | "edit"
+const dialogVisible = ref(false)
+const dialogMode = ref<DialogMode>("create")
+const submitLoading = ref(false)
+const formRef = ref<FormInstance>()
+
+const form = reactive<{
+  id: number | null
+  userName: string
+  name: string
+  enabled: boolean
+  permCodes: string[]
+}>({
+  id: null,
+  userName: "",
+  name: "",
+  enabled: true,
+  permCodes: [],
+})
+
+const rules: FormRules = {
+  userName: [
+    { required: true, message: "请输入用户名", trigger: "blur" },
+    { min: 3, max: 50, message: "用户名长度 3~50", trigger: "blur" },
+  ],
+  name: [{ required: true, message: "请输入姓名", trigger: "blur" }],
+  permCodes: [
+    {
+      validator: (_r, v, cb) => (Array.isArray(v) && v.length > 0 ? cb() : cb(new Error("至少选择 1 项权限"))),
+      trigger: "change",
+    },
+  ],
+}
+
+function resetForm() {
+  form.id = null
+  form.userName = ""
+  form.name = ""
+  form.enabled = true
+  form.permCodes = []
+  formRef.value?.clearValidate()
+}
+
+function openCreate() {
+  dialogMode.value = "create"
+  resetForm()
+  dialogVisible.value = true
+}
+
+function openEdit(row: UserItem) {
+  dialogMode.value = "edit"
+  resetForm()
+  form.id = row.id
+  form.userName = row.userName
+  form.name = row.name
+  form.enabled = row.enabled
+  form.permCodes = [...row.permCodes]
+  dialogVisible.value = true
+}
+
+async function submitUser() {
+  if (!formRef.value) return
+  await formRef.value.validate()
+
+  submitLoading.value = true
+  try {
+    if (dialogMode.value === "create") {
+      createUser({
+        userName: form.userName.trim(),
+        name: form.name.trim(),
+        enabled: form.enabled,
+        permCodes: [...form.permCodes],
+      })
+      ElMessage.success("创建成功（mock）")
+    } else {
+      updateUser({
+        id: form.id as number,
+        name: form.name.trim(),
+        enabled: form.enabled,
+        permCodes: [...form.permCodes],
+      })
+      ElMessage.success("保存成功（mock）")
+    }
+
+    dialogVisible.value = false
+    query.page = 1
+    refresh()
+  } catch (e: any) {
+    ElMessage.error(e?.message ?? "操作失败")
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+watch(dialogVisible, (v) => {
+  if (!v) resetForm()
+})
+
+// ----------------- 操作列：启用禁用 / 重置密码 -----------------
+async function onResetPwd(row: UserItem) {
+  try {
+    await ElMessageBox.confirm(`确定要重置用户【${row.userName}】的密码吗？`, "提示", {
+      type: "warning",
+      center: true,
+      confirmButtonText: "确定",
+      cancelButtonText: "取消",
+      customClass: "my-confirm",
+    })
+
+    resetPassword(row.id)
+    ElMessage.success("已重置（mock）")
+  } catch {}
+}
+
+onMounted(() => refresh())
+</script>
+
+<style scoped>
+.user-page {
+  padding: 12px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pager {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+.muted {
+  color: #666;
+  font-size: 12px;
+}
+.tip {
+  margin-top: 6px;
+}
+</style>
+
+<style>
+.el-message-box.my-confirm {
+  border: 1px solid #dcdfe6;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.el-message-box.my-confirm .el-message-box__title {
+  justify-content: center;
+  width: 100%;
+}
+</style>

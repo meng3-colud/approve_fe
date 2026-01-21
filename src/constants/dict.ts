@@ -31,6 +31,15 @@ export const OPERATIONS = [
   { code: "DOWNLOAD", name: "下载" }
 ] as const
 
+//权限字典
+export const PERMS = [
+  { code: "APPROVE_HANDLE", name: "审批授权" },
+  { code: "USER_MANAGE", name: "管理员权限" },
+  { code: "APPLY_VIEW", name: "查看授权记录" },
+  { code: "APPLY_CREATE", name: "申请授权" },
+] as const
+
+
 export function nameByCode<T extends readonly { code: string; name: string }[]>(
   dict: T,
   code: string
