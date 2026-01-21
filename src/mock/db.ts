@@ -61,6 +61,32 @@ export const applyDb: ApplyItem[] = [
     applyTime: "2026-01-15 16:35:00",
     applyUser: { id: 1, name: "张三" },
   },
+   {
+    id: 1004,
+    project: "项目4",
+    reason: "申请永久版",
+    type: "permanent",
+    startTime: null,
+    endTime: null,
+    moduleCodes: ["cmdb", "cigc","report","auto"],
+    operationCodes: ["VIEW","EDIT","DELETE","APPROVE","DOWNLOAD" ],
+    status: "rejected",
+    applyTime: "2026-01-15 16:35:00",
+    applyUser: { id: 2, name: "李四" },
+  },
+   {
+    id: 1005,
+    project: "项目5",
+    reason: "申请试用",
+    type: "trial",
+    startTime: "2026-01-20 09:00:00",
+    endTime: "2026-01-27 18:00:00",
+    moduleCodes: ["cmdb", "cigc","report"],
+    operationCodes: ["VIEW","EDIT","DELETE","APPROVE","DOWNLOAD"],
+    status: "pending",
+    applyTime: "2026-01-20 10:00:00",
+    applyUser: { id: 2, name: "李四" },
+  },
 ]
 
 // 简单的自增id

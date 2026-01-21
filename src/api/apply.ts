@@ -39,6 +39,13 @@ export interface CreateApplyPayload {
   operationCodes: string[]
 }
 
+export interface GetAllAppliesParams {
+  page: number
+  size: number
+  keyword?: string
+  status?: ApplyStatus
+}
+
 // 查询“我发起的”申请列表（mock）
 // 说明：接后端时,需要把函数内部改成 axios.get 
 export function getMyApplies(params: GetMyAppliesParams): PageResult<ApplyItem> {
@@ -53,12 +60,43 @@ export function getMyApplies(params: GetMyAppliesParams): PageResult<ApplyItem> 
     rows = rows.filter((x) => x.project.includes(kw) || x.reason.includes(kw))
   }
 
-  // 3) 状态过滤（可选）
+  // 3) 状态过滤
   if (status) {
     rows = rows.filter((x) => x.status === status)
   }
 
   // 4) 分页：page 从 1 开始
+  const total = rows.length
+  const start = (page - 1) * size
+  const end = start + size
+  const list = rows.slice(start, end)
+
+  return { list, total, page, size }
+}
+
+// 查询“所有”申请列表（mock）
+// 说明：接后端时,需要把函数内部改成 axios.get 
+export function getAllApplies(params: GetAllAppliesParams) {
+  const { page, size, keyword, status } = params
+
+  let rows: ApplyItem[] = [...applyDb]  // 全量，不筛 applyUser
+
+  // 关键字过滤（项目/事由/申请人名字）
+  if (keyword && keyword.trim()) {
+    const kw = keyword.trim()
+    rows = rows.filter(
+      (x) =>
+        x.project.includes(kw) ||
+        x.reason.includes(kw) ||
+        (x.applyUser?.name ?? "").includes(kw)
+    )
+  }
+
+  // 状态筛选
+  if (status) {
+    rows = rows.filter((x) => x.status === status)
+  }
+
   const total = rows.length
   const start = (page - 1) * size
   const end = start + size

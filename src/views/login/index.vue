@@ -39,7 +39,7 @@ const login = async () => {
   userStore.setAuth({
     token: "mock-token",
     user: { id: 1, name: "张三", user_name: form.user_name },
-    permCodes: ["APPROVE_HANDLE", "RECORD_VIEW"], // 没有 USER_MANAGE，所以“用户管理”Tab会隐藏
+    permCodes: ["APPROVE_HANDLE", "RECORD_VIEW", "USER_MANAGE"], // 没有 USER_MANAGE，所以“用户管理”Tab会隐藏
   })
   router.push("/approve")
 }
