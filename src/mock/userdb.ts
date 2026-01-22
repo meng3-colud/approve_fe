@@ -1,9 +1,11 @@
+//TODO 后端接入后删除，仅保留类型定义
 export interface UserItem {
   id: number
   userName: string
   name: string
   enabled: boolean
   permCodes: string[]
+  password?: string
   createdAt: string // YYYY-MM-DD HH:mm
 }
 

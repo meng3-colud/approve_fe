@@ -14,7 +14,7 @@
         <el-button type="primary" style="width: 100%" @click="login">登录</el-button>
 
         <div class="hint">
-          Day1：假登录。默认给你 <b>APPROVE_HANDLE</b>、<b>RECORD_VIEW</b>，不含用户管理权限。
+          假登录
         </div>
       </el-form>
     </el-card>
@@ -34,8 +34,8 @@ const form = reactive({
   password: "123456",
 })
 
+//TODO: 后端接入后改成真正的登录逻辑
 const login = async () => {
-  // Day1：先写死，Day2再接后端接口
   userStore.setAuth({
     token: "mock-token",
     user: { id: 1, name: "张三", user_name: form.user_name },

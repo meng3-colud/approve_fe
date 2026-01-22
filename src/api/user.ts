@@ -1,3 +1,4 @@
+//TODO: 后端接入后改成真正的接口调用
 import { userDb, genUserId, type UserItem } from "@/mock/userdb"
 
 export interface GetUsersParams {
@@ -16,6 +17,7 @@ export interface PageResult<T> {
 export interface CreateUserPayload {
   userName: string
   name: string
+  password: string
   permCodes: string[]
   enabled: boolean
 }

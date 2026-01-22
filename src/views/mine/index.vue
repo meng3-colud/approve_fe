@@ -133,15 +133,24 @@
         </el-form-item>
 
         <el-form-item v-if="form.type !== 'permanent'" label="时间" prop="timeRange">
-          <el-date-picker
-            v-model="form.timeRange"
-            type="datetimerange"
-            value-format="YYYY-MM-DD HH:mm"
-            start-placeholder="开始时间"
-            end-placeholder="结束时间"
-            style="width: 100%"
-          />
-        </el-form-item>
+  <el-date-picker
+    v-model="form.startTime"
+    type="datetime"
+    value-format="YYYY-MM-DD HH:mm"
+    placeholder="开始时间"
+    :editable="false"
+    style="width: 220px"
+  />
+  <span style="margin: 0 10px">-</span>
+  <el-date-picker
+    v-model="form.endTime"
+    type="datetime"
+    value-format="YYYY-MM-DD HH:mm"
+    placeholder="结束时间"
+    :editable="false"
+    style="width: 220px"
+  />
+</el-form-item>
 
         <el-form-item label="申请模块" prop="moduleCodes">
           <el-checkbox-group v-model="form.moduleCodes">
@@ -175,7 +184,7 @@ import { getMyApplies, createApply } from "@/api/apply"
 import { useUserStore } from "@/stores/user"
 import { mockCurrentUser } from "@/mock/db"
 import type { ApplyItem, ApplyStatus, ApplyType } from "@/mock/db"
-import { APPLY_TYPES, APPLY_STATUS, MODULES, OPERATIONS, nameByCode, namesByCodes } from "@/constants/dict"
+import { APPLY_TYPES, APPLY_STATUS, MODULES,nameByCode, namesByCodes } from "@/constants/dict"
 
 const loading = ref(false)
 const total = ref(0)
@@ -227,8 +236,8 @@ function formatTimeRange(row: ApplyItem) {
 }
 
 function isOwner(row: any) {
-  // 你 row.applyUser 里有 id
-  // 如果你用 userStore：return row.applyUser.id === userStore.user?.id
+  // row.applyUser 里有 id
+  // 用 userStore：return row.applyUser.id === userStore.user?.id
   return row.applyUser?.id === mockCurrentUser.id
 }
 
@@ -286,14 +295,16 @@ const form = reactive<{
   project: string
   reason: string
   type: ApplyType
-  timeRange: [string, string] | []
+  startTime: string
+  endTime: string
   moduleCodes: string[]
   operationCodes: string[]
 }>({
   project: "",
   reason: "",
   type: "trial",
-  timeRange: [],
+  startTime: "",
+  endTime: "",
   moduleCodes: [],
   operationCodes: [],
 })
@@ -301,7 +312,7 @@ const form = reactive<{
 watch(
   () => form.type,
   (t) => {
-    if (t === "permanent") form.timeRange = []
+    if (t === "permanent") form.startTime = form.endTime = ""
   }
 )
 
@@ -315,16 +326,36 @@ const rules: FormRules = {
     { max: 500, message: "事由不能超过 500 字", trigger: "blur" },
   ],
   type: [{ required: true, message: "请选择类型", trigger: "change" }],
-  timeRange: [
+  startTime: [
     {
-      validator: (_rule, value, callback) => {
+      validator: (_rule: any, _value: any, callback: (err?: Error) => void) => {
         if (form.type === "permanent") return callback()
-        const ok = Array.isArray(value) && value.length === 2
-        return ok ? callback() : callback(new Error("请选择时间范围"))
+        if (!form.startTime) return callback(new Error("请选择开始时间"))
+        // 如果你希望：选了开始时间后，结束时间也要立刻提示缺失
+        if (!form.endTime) return callback(new Error("请选择结束时间"))
+        if (form.endTime && form.startTime >= form.endTime) {
+          return callback(new Error("开始时间必须早于结束时间"))
+        }
+        return callback()
       },
       trigger: "change",
     },
   ],
+  endTime: [
+    {
+      validator: (_rule: any, _value: any, callback: (err?: Error) => void) => {
+        if (form.type === "permanent") return callback()
+        if (!form.endTime) return callback(new Error("请选择结束时间"))
+        if (!form.startTime) return callback(new Error("请选择开始时间"))
+        if (form.startTime && form.startTime >= form.endTime) {
+          return callback(new Error("结束时间必须晚于开始时间"))
+        }
+        return callback()
+      },
+      trigger: "change",
+    },
+  ],
+
   moduleCodes: [
     {
       validator: (_rule, value, callback) => {
@@ -355,7 +386,8 @@ function resetForm() {
   form.project = ""
   form.reason = ""
   form.type = "trial"
-  form.timeRange = []
+  form.startTime = ""
+  form.endTime = ""
   form.moduleCodes = []
   form.operationCodes = []
   formRef.value?.clearValidate()
@@ -372,8 +404,8 @@ async function submitCreate() {
       project: form.project.trim(),
       reason: form.reason.trim(),
       type: form.type,
-      startTime: form.type === "permanent" ? null : (form.timeRange[0] as string),
-      endTime: form.type === "permanent" ? null : (form.timeRange[1] as string),
+      startTime: form.type === "permanent" ? null : (form.startTime as string),
+      endTime: form.type === "permanent" ? null : (form.endTime as string),
       moduleCodes: [...form.moduleCodes],
       operationCodes: [...form.operationCodes],
     }

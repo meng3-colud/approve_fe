@@ -18,7 +18,7 @@
 
     <!-- 表格 -->
     <el-table :data="tableData" v-loading="loading" border style="width: 100%">
-      <el-table-column prop="project" label="项目" min-width="140" />
+      <el-table-column prop="project" label="项目" min-width="140" fixed="left" />
       <el-table-column prop="reason" label="事由" min-width="240" show-overflow-tooltip />
       <el-table-column label="申请人" width="110">
         <template #default="{ row }">
@@ -49,7 +49,7 @@
       <el-table-column prop="applyTime" label="申请时间" width="150" />
 
       <!-- 操作列：查看永远有；审批仅 pending 且有审批权限 -->
-      <el-table-column label="操作" min-width="160" fixed="right">
+      <el-table-column label="操作" min-width="160">
         <template #default="{ row }">
           <el-button link type="primary" @click="onView(row)">查看</el-button>
 
@@ -78,7 +78,7 @@
       />
     </div>
 
-    <!-- 审批弹窗（先做壳子，下一步再细化） -->
+    <!-- 审批弹窗 -->
     <el-dialog v-model="approveVisible" title="审批" width="520px" :close-on-click-modal="false">
       <div class="detail">
         <div><b>项目：</b>{{ currentRow?.project }}</div>
@@ -143,6 +143,7 @@ const statusOptions = computed(() => [
   ...APPLY_STATUS.map((s) => ({ label: s.name, value: s.code })),
 ])
 
+//TODO:getAllApplies 需要改成异步调用后端接口
 function refresh() {
   loading.value = true
   try {
@@ -189,7 +190,7 @@ function onView(row: ApplyItem) {
   ElMessage.info(`查看：${row.id}`)
 }
 
-// --- 审批弹窗（mock：先把状态改掉，后端接入后替换成接口） ---
+// --- 审批弹窗、
 const approveVisible = ref(false)
 const currentRow = ref<ApplyItem | null>(null)
 

@@ -20,9 +20,7 @@
 
     <!-- 表格 -->
     <el-table :data="tableData" v-loading="loading" border style="width: 100%">
-      <el-table-column prop="userName" label="用户名" width="140" />
-      <el-table-column prop="name" label="姓名" min-width="140" />
-
+      <el-table-column prop="name" label="用户名" width="140" fixed="left"/>
      <el-table-column label="权限" min-width="260">
   <template #default="{ row }">
     <el-space wrap>
@@ -41,7 +39,7 @@
 
       <el-table-column prop="createdAt" label="创建时间" width="150" />
 
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column label="操作" width="220">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="primary" @click="onResetPwd(row)">重置密码</el-button>
@@ -70,9 +68,9 @@
       :close-on-click-modal="false"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
-        <el-form-item label="用户名" prop="userName">
+        <el-form-item label="用户名" prop="name">
           <el-input
-            v-model="form.userName"
+            v-model="form.name"
             placeholder="请输入用户名"
             maxlength="50"
             show-word-limit
@@ -80,8 +78,18 @@
           />
         </el-form-item>
 
-        <el-form-item label="姓名" prop="name">
-          <el-input v-model="form.name" placeholder="请输入姓名" maxlength="50" show-word-limit />
+        <el-form-item label="昵称" prop="userName">
+          <el-input v-model="form.userName" placeholder="请输入昵称" maxlength="50" show-word-limit />
+        </el-form-item>
+
+        <el-form-item label="密码" prop="password">
+          <el-input
+            v-model="form.password"
+            placeholder="请输入密码"
+            maxlength="50"
+            show-word-limit
+            :disabled="dialogMode === 'edit'"
+          />
         </el-form-item>
 
         <el-form-item label="权限" prop="permCodes">
@@ -163,6 +171,7 @@ const form = reactive<{
   userName: string
   name: string
   enabled: boolean
+  password?: string
   permCodes: string[]
 }>({
   id: null,
@@ -172,12 +181,24 @@ const form = reactive<{
   permCodes: [],
 })
 
+//TODO:后端逻辑进行条件限制
 const rules: FormRules = {
-  userName: [
+  name: [
     { required: true, message: "请输入用户名", trigger: "blur" },
-    { min: 3, max: 50, message: "用户名长度 3~50", trigger: "blur" },
+    { min: 6, max: 30, message: "用户名长度 6~30", trigger: "blur" },
   ],
-  name: [{ required: true, message: "请输入姓名", trigger: "blur" }],
+  userName: [
+    { required: true, message: "请输入昵称", trigger: "blur" },
+    { min: 6, max: 30, message: "昵称长度 6~30", trigger: "blur" },
+  ],
+  password: [
+    {
+      required: dialogMode.value === "create",
+      message: "请输入密码",
+      trigger: "blur",
+    },
+    { min: 6, max: 18, message: "密码长度 6~18", trigger: "blur" },
+  ],
   permCodes: [
     {
       validator: (_r, v, cb) => (Array.isArray(v) && v.length > 0 ? cb() : cb(new Error("至少选择 1 项权限"))),
@@ -212,6 +233,7 @@ function openEdit(row: UserItem) {
   dialogVisible.value = true
 }
 
+//TODO: 后端接入后改成异步调用后端接口
 async function submitUser() {
   if (!formRef.value) return
   await formRef.value.validate()
@@ -220,8 +242,9 @@ async function submitUser() {
   try {
     if (dialogMode.value === "create") {
       createUser({
-        userName: form.userName.trim(),
         name: form.name.trim(),
+        userName: form.userName.trim(),
+        password: form.password as string,
         enabled: form.enabled,
         permCodes: [...form.permCodes],
       })
@@ -251,6 +274,7 @@ watch(dialogVisible, (v) => {
 })
 
 // ----------------- 操作列：启用禁用 / 重置密码 -----------------
+//TODO: 后端接入后改成异步调用后端接口
 async function onResetPwd(row: UserItem) {
   try {
     await ElMessageBox.confirm(`确定要重置用户【${row.userName}】的密码吗？`, "提示", {
