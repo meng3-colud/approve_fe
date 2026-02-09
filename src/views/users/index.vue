@@ -24,20 +24,16 @@
      <el-table-column label="权限" min-width="260">
   <template #default="{ row }">
     <el-space wrap>
-      <el-tag
-        v-for="code in row.permCodes"
-        :key="code"
-        size="small"
-      >
-        {{ permName(code) }}
-      </el-tag>
+    <el-tag v-for="code in (row.permCodes ?? [])" :key="code" size="small">
+  {{ permName(code) }}
+</el-tag>
+     <span v-if="!(row.permCodes ?? []).length" class="muted">无</span>
     </el-space>
-    <span v-if="!row.permCodes?.length" class="muted">无</span>
   </template>
 </el-table-column>
 
 
-      <el-table-column prop="createdAt" label="创建时间" width="150" />
+      <el-table-column prop="createTime" label="创建时间" width="180" />
 
       <el-table-column label="操作" width="220">
         <template #default="{ row }">
@@ -109,17 +105,27 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="pwdDialogVisible" title="重置密码" width="420px">
+  <el-input v-model="pwdForm.password" show-password placeholder="请输入新密码" />
+  <template #footer>
+    <el-button @click="pwdDialogVisible = false">取消</el-button>
+    <el-button type="primary" :loading="pwdLoading" @click="submitResetPwd">确定</el-button>
+  </template>
+</el-dialog>
+
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from "vue"
+import { reactive, ref, watch,onMounted, onActivated  } from "vue"
 import type { FormInstance, FormRules } from "element-plus"
-import { ElMessage, ElMessageBox } from "element-plus"
+import { ElMessage} from "element-plus"
 
 import { PERMS } from "@/constants/dict"
-import { getUsers, createUser, updateUser, resetPassword } from "@/api/user"
-import type { UserItem } from "@/mock/userdb"
+import { getUsers, createUser, updateUser, changePassword } from "@/api/user"
+import type { UserItem } from "@/api/user"
+
 
 const loading = ref(false)
 const total = ref(0)
@@ -131,17 +137,31 @@ const query = reactive({
   keyword: "",
 })
 
-function refresh() {
+onMounted(refresh)
+onActivated(refresh)
+
+async function refresh() {
+  console.log("[refresh] start", JSON.stringify(query))
   loading.value = true
   try {
-    const res = getUsers({
+     console.log("[refresh] before getUsers")
+    const res = await getUsers({
       page: query.page,
       size: query.size,
       keyword: query.keyword || undefined,
     })
+
+    console.log("[refresh] res =", res)
+    console.log("[refresh] res.list length =", res?.list?.length)
+    
     tableData.value = res.list
     total.value = res.total
-  } finally {
+
+    console.log("[refresh] tableData length =", tableData.value.length)
+  }catch(e){
+     console.error("[refresh] error", e)
+  } 
+  finally {
     loading.value = false
   }
 }
@@ -181,7 +201,6 @@ const form = reactive<{
   permCodes: [],
 })
 
-//TODO:后端逻辑进行条件限制
 const rules: FormRules = {
   name: [
     { required: true, message: "请输入用户名", trigger: "blur" },
@@ -228,12 +247,10 @@ function openEdit(row: UserItem) {
   form.id = row.id
   form.userName = row.userName
   form.name = row.name
-  form.enabled = row.enabled
   form.permCodes = [...row.permCodes]
   dialogVisible.value = true
 }
 
-//TODO: 后端接入后改成异步调用后端接口
 async function submitUser() {
   if (!formRef.value) return
   await formRef.value.validate()
@@ -241,27 +258,25 @@ async function submitUser() {
   submitLoading.value = true
   try {
     if (dialogMode.value === "create") {
-      createUser({
+      await createUser({
         name: form.name.trim(),
         userName: form.userName.trim(),
         password: form.password as string,
-        enabled: form.enabled,
         permCodes: [...form.permCodes],
       })
-      ElMessage.success("创建成功（mock）")
+      ElMessage.success("创建成功")
     } else {
-      updateUser({
-        id: form.id as number,
+      await updateUser(form.id as number, {
         name: form.name.trim(),
-        enabled: form.enabled,
+        userName: form.userName.trim(),
         permCodes: [...form.permCodes],
       })
-      ElMessage.success("保存成功（mock）")
+      ElMessage.success("保存成功")
     }
 
     dialogVisible.value = false
     query.page = 1
-    refresh()
+    await refresh()
   } catch (e: any) {
     ElMessage.error(e?.message ?? "操作失败")
   } finally {
@@ -273,24 +288,40 @@ watch(dialogVisible, (v) => {
   if (!v) resetForm()
 })
 
-// ----------------- 操作列：启用禁用 / 重置密码 -----------------
-//TODO: 后端接入后改成异步调用后端接口
-async function onResetPwd(row: UserItem) {
-  try {
-    await ElMessageBox.confirm(`确定要重置用户【${row.userName}】的密码吗？`, "提示", {
-      type: "warning",
-      center: true,
-      confirmButtonText: "确定",
-      cancelButtonText: "取消",
-      customClass: "my-confirm",
-    })
+// ----------------- 重置密码弹窗 -----------------
+const pwdDialogVisible = ref(false)
+const pwdLoading = ref(false)
 
-    resetPassword(row.id)
-    ElMessage.success("已重置（mock）")
-  } catch {}
+const pwdForm = reactive<{
+  userId: number | null
+  password: string
+}>({
+  userId: null,
+  password: "",
+})
+
+function onResetPwd(row: UserItem) {
+  pwdForm.userId = row.id
+  pwdForm.password = ""
+  pwdDialogVisible.value = true
 }
 
-onMounted(() => refresh())
+async function submitResetPwd() {
+  if (!pwdForm.userId) return
+  if (!pwdForm.password || pwdForm.password.length < 6) {
+    ElMessage.error("密码至少 6 位")
+    return
+  }
+
+  pwdLoading.value = true
+  try {
+    await changePassword({ userId: pwdForm.userId, password: pwdForm.password })
+    ElMessage.success("密码已修改")
+    pwdDialogVisible.value = false
+  } finally {
+    pwdLoading.value = false
+  }
+} 
 </script>
 
 <style scoped>

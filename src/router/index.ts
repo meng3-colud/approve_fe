@@ -10,9 +10,9 @@ const router = createRouter({
       component: () => import("@/layouts/AdminLayout.vue"),
       children: [
         { path: "", redirect: "/approve" },
-        { path: "approve", component: () => import("@/views/approve/index.vue")},
+        { path: "approve", component: () => import("@/views/approve/index.vue") },
         { path: "mine", component: () => import("@/views/mine/index.vue") },
-        { path: "records", component: () => import("@/views/records/index.vue"), meta: { perm: "RECORD_VIEW" } },
+        { path: "records", component: () => import("@/views/records/index.vue"), meta: { perm: "APPLY_VIEW" } },
         { path: "users", component: () => import("@/views/users/index.vue"), meta: { perm: "USER_MANAGE" } },
       ],
     },
@@ -22,10 +22,8 @@ const router = createRouter({
 router.beforeEach((to) => {
   const userStore = useUserStore()
 
-  // 未登录拦截
   if (to.path !== "/login" && !userStore.isLogin) return "/login"
 
-  // 权限拦截
   const needPerm = to.meta.perm as string | undefined
   if (needPerm && !userStore.hasPerm(needPerm)) return "/approve"
 })

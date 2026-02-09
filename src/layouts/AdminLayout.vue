@@ -4,7 +4,8 @@
       <el-menu mode="horizontal" :default-active="active" @select="onSelect" class="menu">
         <el-menu-item index="/approve">授权审批</el-menu-item>
         <el-menu-item index="/mine">我发起的</el-menu-item>
-        <el-menu-item index="/records" v-if="has('RECORD_VIEW')">授权记录</el-menu-item>
+        <!--  后端 APPLY_VIEW -->
+        <el-menu-item index="/records" v-if="has('APPLY_VIEW')">授权记录</el-menu-item>
         <el-menu-item index="/users" v-if="has('USER_MANAGE')">用户管理</el-menu-item>
       </el-menu>
 
@@ -31,7 +32,9 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useRoute, useRouter } from "vue-router"
-import { useUserStore } from "../stores/user"
+import { ElMessage } from "element-plus"
+import { useUserStore } from "@/stores/user"
+import { logoutApi } from "@/api/auth"
 
 const route = useRoute()
 const router = useRouter()
@@ -41,11 +44,16 @@ const active = computed(() => (route.path === "/" ? "/approve" : route.path))
 const userName = computed(() => userStore.user?.name || "未命名用户")
 
 const has = (code: string) => userStore.hasPerm(code)
-
 const onSelect = (path: string) => router.push(path)
 
-const doLogout = () => {
+const doLogout = async () => {
+  try {
+    await logoutApi()
+  } catch {
+    
+  }
   userStore.logout()
+  ElMessage.success("已退出")
   router.push("/login")
 }
 </script>

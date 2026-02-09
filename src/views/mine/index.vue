@@ -69,15 +69,7 @@
       删除
     </el-button>
 
-    <!-- 审批：待审批 + 有审批权限 -->
-    <el-button
-      v-if="canApprove(row)"
-      link
-      type="primary"
-      @click="onApprove(row)"
-    >
-      审批
-    </el-button>
+    
 
     <!-- 下载：已通过才显示 -->
     <el-button
@@ -171,18 +163,11 @@
 </template>
 
 <script setup lang="ts">
-  /**
-   * TODO:canEdit/canDelete/canApprove/canDownload 这套规则接入后端是时删除
-   * 后端给每条记录返回 actions比如 ["view", "edit", "delete", "approve", "download"]
-   * 前端修改为v-if="row.actions?.includes('edit')"
-   */
 import { onMounted, reactive, ref, watch } from "vue"
 import type { FormInstance, FormRules } from "element-plus"
 import { ElMessage, ElMessageBox } from "element-plus"
-
-import { getMyApplies, createApply } from "@/api/apply"
+import { getMyApplies, createApply, deleteApply, downloadLicense } from "@/api/apply"
 import { useUserStore } from "@/stores/user"
-import { mockCurrentUser } from "@/mock/db"
 import type { ApplyItem, ApplyStatus, ApplyType } from "@/mock/db"
 import { APPLY_TYPES, APPLY_STATUS, MODULES,nameByCode, namesByCodes } from "@/constants/dict"
 
@@ -197,10 +182,10 @@ const query = reactive({
   keyword: "",
 })
 
-function refresh() {
+async function refresh() {
   loading.value = true
   try {
-    const res = getMyApplies({
+    const res = await getMyApplies({
       page: query.page,
       size: query.size,
       keyword: query.keyword || undefined,
@@ -211,6 +196,8 @@ function refresh() {
     loading.value = false
   }
 }
+
+
 
 function onSearch() {
   query.page = 1
@@ -232,26 +219,18 @@ function formatTimeRange(row: ApplyItem) {
   if (row.type === "permanent") return "永久"
   const s = row.startTime ?? "-"
   const e = row.endTime ?? "-"
-  return `${s} ~ ${e}`
+  return `${s} ~ ${e}` 
 }
 
 function isOwner(row: any) {
-  // row.applyUser 里有 id
-  // 用 userStore：return row.applyUser.id === userStore.user?.id
-  return row.applyUser?.id === mockCurrentUser.id
+  return row.applyUser?.id === userStore.user?.id
 }
-
 function canEdit(row: any) {
   return row.status === "pending" && isOwner(row)
 }
 
 function canDelete(row: any) {
   return row.status === "pending" && isOwner(row)
-}
-
-function canApprove(row: any) {
-  // 如果你有权限码：userStore.hasPerm("APPROVE_HANDLE")
-  return row.status === "pending" && userStore.hasPerm("APPROVE_HANDLE")
 }
 
 function canDownload(row: any) {
@@ -262,27 +241,56 @@ function onView(row: any) {
   ElMessage.info(`查看申请：${row.project}`)
 }
 
-function onEdit(row: any) {
-  // 你可以复用“发起申请”的弹窗，改成“编辑模式”
-  ElMessage.info(`编辑申请：${row.id}`)
+const editMode = ref<"create"|"edit">("create")
+const editingId = ref<number|null>(null)
+function onEdit(row: ApplyItem){
+  editMode.value = "edit"
+  editingId.value = row.id
+  form.project = row.project
+  form.reason = row.reason
+  form.type = row.type
+  form.startTime = row.startTime ?? ""
+  form.endTime = row.endTime ?? ""
+  form.moduleCodes = [...(row.moduleCodes ?? [])]
+  form.operationCodes = [...(row.operationCodes ?? [])]
+  createVisible.value = true
 }
 
 async function onDelete(row: any) {
   try {
-    await ElMessageBox.confirm("确定要删除这条申请吗？", "提示", { type: "warning" })
-    // TODO: 调用 mock api 删除
-    ElMessage.success("已删除（mock）")
-    refresh()
-  } catch {}
+    await ElMessageBox.confirm("确定要删除这条申请吗？只能删除待审批(pending)的申请。", "提示", {
+      type: "warning",
+      confirmButtonText: "删除",
+      cancelButtonText: "取消",
+    })
+
+    await deleteApply(row.id)
+    ElMessage.success("已删除")
+    await refresh()
+  } catch (e: any) {
+    if (e?.message) {
+    }
+  }
 }
 
-function onApprove(row: any) {
-  ElMessage.info(`去审批：${row.id}`)
+async function onDownload(row: any) {
+  try {
+    const blob = await downloadLicense(row.id)
+    const url = URL.createObjectURL(blob)
+
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `license-${row.id}.txt`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+
+    URL.revokeObjectURL(url)
+  } catch (e: any) {
+    ElMessage.error(e?.message || "下载失败")
+  }
 }
 
-function onDownload(row: any) {
-  ElMessage.info(`下载申请单：${row.id}`)
-}
 
 
 
@@ -410,12 +418,19 @@ async function submitCreate() {
       operationCodes: [...form.operationCodes],
     }
 
-    createApply(payload)
+    try {
+  await createApply(payload)
+  ElMessage.success("提交成功")
+  createVisible.value = false
+  resetForm()
+  query.page = 1
+  await refresh()
+} catch (e: any) {
+  ElMessage.error(e?.message || "提交失败")
+} finally {
+  submitLoading.value = false
+}
 
-    createVisible.value = false
-    resetForm()
-    query.page = 1
-    refresh()
   } finally {
     submitLoading.value = false
   }

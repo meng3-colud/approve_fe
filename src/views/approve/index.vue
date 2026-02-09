@@ -53,12 +53,7 @@
         <template #default="{ row }">
           <el-button link type="primary" @click="onView(row)">查看</el-button>
 
-          <el-button
-            v-if="canApprove(row)"
-            link
-            type="primary"
-            @click="onApprove(row)"
-          >
+          <el-button v-if="canApprove(row)" link type="primary" @click="onApprove(row)">
             审批
           </el-button>
         </template>
@@ -85,7 +80,10 @@
         <div><b>事由：</b>{{ currentRow?.reason }}</div>
         <div><b>申请人：</b>{{ currentRow?.applyUser?.name }}</div>
         <div><b>类型：</b>{{ currentRow ? nameByCode(APPLY_TYPES, currentRow.type) : "-" }}</div>
-        <div><b>申请模块：</b>{{ currentRow?.moduleCodes?.map((code) => nameByCode(MODULES, code)).join(", ") }}</div>
+        <div>
+          <b>申请模块：</b
+          >{{ currentRow?.moduleCodes?.map((code) => nameByCode(MODULES, code)).join(", ") }}
+        </div>
         <div><b>时间：</b>{{ currentRow ? formatTimeRange(currentRow) : "-" }}</div>
       </div>
 
@@ -111,10 +109,9 @@
 </template>
 
 <script setup lang="ts">
+import { getAllApplies, approveApply } from "@/api/apply"
 import { onMounted, reactive, ref, computed } from "vue"
 import { ElMessage } from "element-plus"
-
-import { getAllApplies } from "@/api/apply"
 import type { ApplyItem, ApplyStatus } from "@/mock/db"
 import { APPLY_TYPES, APPLY_STATUS, nameByCode, MODULES } from "@/constants/dict"
 import { useUserStore } from "@/stores/user"
@@ -143,11 +140,11 @@ const statusOptions = computed(() => [
   ...APPLY_STATUS.map((s) => ({ label: s.name, value: s.code })),
 ])
 
-//TODO:getAllApplies 需要改成异步调用后端接口
-function refresh() {
+// ✅ 改成真实请求：async/await
+async function refresh() {
   loading.value = true
   try {
-    const res = getAllApplies({
+    const res = await getAllApplies({
       page: query.page,
       size: query.size,
       keyword: query.keyword || undefined,
@@ -155,19 +152,21 @@ function refresh() {
     })
     tableData.value = res.list
     total.value = res.total
+  } catch (e: any) {
+    ElMessage.error(e?.message || "加载申请列表失败")
   } finally {
     loading.value = false
   }
 }
 
-function onFilterChange() {
+async function onFilterChange() {
   query.page = 1
-  refresh()
+  await refresh()
 }
 
-function onSizeChange() {
+async function onSizeChange() {
   query.page = 1
-  refresh()
+  await refresh()
 }
 
 function statusTagType(status: ApplyStatus) {
@@ -181,7 +180,6 @@ function formatTimeRange(row: ApplyItem) {
   return `${row.startTime ?? "-"} ~ ${row.endTime ?? "-"}`
 }
 
-// --- 操作 ---
 function canApprove(row: ApplyItem) {
   return row.status === "pending" && userStore.hasPerm("APPROVE_HANDLE")
 }
@@ -190,7 +188,6 @@ function onView(row: ApplyItem) {
   ElMessage.info(`查看：${row.id}`)
 }
 
-// --- 审批弹窗、
 const approveVisible = ref(false)
 const currentRow = ref<ApplyItem | null>(null)
 
@@ -206,19 +203,26 @@ function onApprove(row: ApplyItem) {
   approveVisible.value = true
 }
 
-//TODO:接入后端时替换成接口调用
-function submitApprove() {
+
+async function submitApprove() {
   if (!currentRow.value) return
 
   if (approveForm.result === "rejected" && !approveForm.reason.trim()) {
     ElMessage.warning("请输入驳回原因")
     return
   }
-  currentRow.value.status = approveForm.result
 
-  ElMessage.success("已提交（mock）")
-  approveVisible.value = false
-  refresh()
+  try {
+    await approveApply(currentRow.value.id, {
+      result: approveForm.result,
+      reason: approveForm.result === "rejected" ? approveForm.reason.trim() : undefined,
+    })
+    ElMessage.success("审批成功")
+    approveVisible.value = false
+    await refresh()
+  } catch (e: any) {
+    ElMessage.error(e?.message || "审批失败")
+  }
 }
 
 onMounted(() => refresh())

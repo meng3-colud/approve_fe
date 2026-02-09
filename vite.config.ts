@@ -23,4 +23,14 @@ export default defineConfig({
       dts: "src/components.d.ts",
     }),
   ],
+
+  server: {
+    proxy: {
+      "/api": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+    },
+  },
+
 })

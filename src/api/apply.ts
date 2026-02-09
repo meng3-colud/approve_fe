@@ -1,26 +1,7 @@
-/**
- * TODO:把“数组过滤+分页”改成 axios 请求
- * 后端接入后应改成：
- * getMyApplies(params)：GET /apply/mine（或 /apply?scope=mine）
- *createApply(payload)：POST /apply  
- *
- * 删除/替换内容：
- * applyDb.filter(...)、slice(...)
- * genApplyId()、applyDb.unshift(...)
- * mockCurrentUser 相关逻辑
- * formatNowYYYYMMDDHHmm()（时间由后端返回/生成）
- **/
-import { applyDb, genApplyId, mockCurrentUser, type ApplyItem, type ApplyStatus, type ApplyType } from "@/mock/db"
+import type { ApplyItem, ApplyStatus, ApplyType } from "@/mock/db"
+import { http, request } from "@/utils/request"
 
-// 1) 列表查询参数（分页 + 关键字）
-export interface GetMyAppliesParams {
-  page: number       // 从 1 开始
-  size: number       // 每页条数
-  keyword?: string   // 模糊搜索：项目/事由
-  status?: ApplyStatus // 可选：按状态筛选
-}
-
-// 2) 列表返回结构
+// -------------------- 通用类型 --------------------
 export interface PageResult<T> {
   list: T[]
   total: number
@@ -28,7 +9,30 @@ export interface PageResult<T> {
   size: number
 }
 
-// 3) 新建申请的入参
+// -------------------- 后端 Apply 结构（按你表字段） --------------------
+export interface ApplyBackend {
+  id: number
+  applyUserId: number
+  name: string
+  type: ApplyType
+  reason: string
+  status: ApplyStatus
+  startTime: string | null
+  endTime: string | null
+  moduleCodes: string[]
+  operationCodes: string[] | null
+  applyTime: string
+  applyUserName?: string
+}
+
+// -------------------- 入参 DTO --------------------
+export interface PageQueryParams {
+  page: number
+  size: number
+  keyword?: string
+  status?: ApplyStatus
+}
+
 export interface CreateApplyPayload {
   project: string
   reason: string
@@ -39,107 +43,108 @@ export interface CreateApplyPayload {
   operationCodes: string[]
 }
 
-export interface GetAllAppliesParams {
-  page: number
-  size: number
-  keyword?: string
-  status?: ApplyStatus
+export type UpdateApplyPayload = Partial<CreateApplyPayload>
+
+export type ApprovePayload = {
+  result: "approved" | "rejected"
+  reason?: string
 }
 
-// 查询“我发起的”申请列表（mock）
-// 说明：接后端时,需要把函数内部改成 axios.get 
-export function getMyApplies(params: GetMyAppliesParams): PageResult<ApplyItem> {
-  const { page, size, keyword, status } = params
-
-  // 1) 先过滤：只看当前用户发起的
-  let rows = applyDb.filter((x) => x.applyUser.id === mockCurrentUser.id)
-
-  // 2) 关键字过滤：匹配项目 或 事由
-  if (keyword && keyword.trim()) {
-    const kw = keyword.trim()
-    rows = rows.filter((x) => x.project.includes(kw) || x.reason.includes(kw))
+// -------------------- 映射：后端 <-> 前端 UI --------------------
+function toApplyItem(a: ApplyBackend): ApplyItem {
+  return {
+    id: a.id,
+    project: a.name,
+    reason: a.reason,
+    type: a.type,
+    startTime: a.startTime ?? null,
+    endTime: a.endTime ?? null,
+    moduleCodes: a.moduleCodes ?? [],
+    operationCodes: (a.operationCodes ?? []) as string[],
+    status: a.status,
+    applyTime: a.applyTime,
+    applyUser: {
+      id: a.applyUserId,
+      name: a.applyUserName ?? `用户${a.applyUserId}`,
+    },
   }
-
-  // 3) 状态过滤
-  if (status) {
-    rows = rows.filter((x) => x.status === status)
-  }
-
-  // 4) 分页：page 从 1 开始
-  const total = rows.length
-  const start = (page - 1) * size
-  const end = start + size
-  const list = rows.slice(start, end)
-
-  return { list, total, page, size }
 }
-
-// 查询“所有”申请列表（mock）
-// 说明：接后端时,需要把函数内部改成 axios.get 
-export function getAllApplies(params: GetAllAppliesParams) {
-  const { page, size, keyword, status } = params
-
-  let rows: ApplyItem[] = [...applyDb]  // 全量，不筛 applyUser
-
-  // 关键字过滤（项目/事由/申请人名字）
-  if (keyword && keyword.trim()) {
-    const kw = keyword.trim()
-    rows = rows.filter(
-      (x) =>
-        x.project.includes(kw) ||
-        x.reason.includes(kw) ||
-        (x.applyUser?.name ?? "").includes(kw)
-    )
-  }
-
-  // 状态筛选
-  if (status) {
-    rows = rows.filter((x) => x.status === status)
-  }
-
-  const total = rows.length
-  const start = (page - 1) * size
-  const end = start + size
-  const list = rows.slice(start, end)
-
-  return { list, total, page, size }
-}
-
-// ✅ 提交“发起申请”（mock）
-export function createApply(payload: CreateApplyPayload): ApplyItem {
-  const now = formatNowYYYYMMDDHHmm()
-
-  const item: ApplyItem = {
-    id: genApplyId(),
-    project: payload.project,
+function toCreateDto(payload: CreateApplyPayload) {
+  const dto: any = {
+    name: payload.project,
     reason: payload.reason,
     type: payload.type,
-    startTime: payload.startTime,
-    endTime: payload.endTime,
-    moduleCodes: payload.moduleCodes,
-    operationCodes: payload.operationCodes,
-    status: "pending",
-    applyTime: now,
-    applyUser: { ...mockCurrentUser },
+    moduleCodes: payload.moduleCodes ?? [],
+    operationCodes: payload.operationCodes ?? [],
   }
 
-  // 新的放前面
-  applyDb.unshift(item)
-
-  return item
+  if (payload.type !== "permanent") {
+    dto.startTime = payload.startTime
+    dto.endTime = payload.endTime
+  }
+  return dto
 }
 
-function pad2(n: number) {
-  return n < 10 ? `0${n}` : `${n}`
+
+function toUpdateDto(payload: UpdateApplyPayload) {
+  const dto: any = { ...payload }
+  if (dto.project !== undefined) {
+    dto.name = dto.project
+    delete dto.project
+  }
+  if (dto.moduleCodes === null) dto.moduleCodes = []
+  if (dto.operationCodes === null) dto.operationCodes = []
+  return dto
 }
 
-function formatNowYYYYMMDDHHmm() {
-  const d = new Date()
-  const y = d.getFullYear()
-  const m = pad2(d.getMonth() + 1)
-  const day = pad2(d.getDate())
-  const hh = pad2(d.getHours())
-  const mm = pad2(d.getMinutes())
-  const ss = pad2(d.getSeconds())
-  return `${y}-${m}-${day} ${hh}:${mm}:${ss}`
+export async function getAllApplies(params: PageQueryParams): Promise<PageResult<ApplyItem>> {
+  const data = await request.get<PageResult<ApplyBackend>>("/api/apply", { params })
+  return {
+    list: (data.list ?? []).map(toApplyItem),
+    total: data.total ?? 0,
+    page: data.page ?? params.page,
+    size: data.size ?? params.size,
+  }
+}
+
+export async function getMyApplies(params: PageQueryParams): Promise<PageResult<ApplyItem>> {
+  const data = await request.get<PageResult<ApplyBackend>>("/api/apply/mine", { params })
+  return {
+    list: (data.list ?? []).map(toApplyItem),
+    total: data.total ?? 0,
+    page: data.page ?? params.page,
+    size: data.size ?? params.size,
+  }
+}
+
+export async function getApplyRecords(params: PageQueryParams): Promise<PageResult<ApplyItem>> {
+  const data = await request.get<PageResult<ApplyBackend>>("/api/apply/records", { params })
+  return {
+    list: (data.list ?? []).map(toApplyItem),
+    total: data.total ?? 0,
+    page: data.page ?? params.page,
+    size: data.size ?? params.size,
+  }
+}
+
+export async function createApply(payload: CreateApplyPayload): Promise<ApplyItem> {
+  const data = await request.post<ApplyBackend>("/api/apply", toCreateDto(payload))
+  return toApplyItem(data)
+}
+
+export async function updateApply(applyId: number, payload: UpdateApplyPayload): Promise<ApplyItem> {
+  const data = await request.post<ApplyBackend>(`/api/apply/${applyId}`, toUpdateDto(payload))
+  return toApplyItem(data)
+}
+
+export async function approveApply(applyId: number, payload: ApprovePayload): Promise<void> {
+  await  request.post<void>(`/api/apply/${applyId}/approval`, payload)
+}
+
+export async function deleteApply(applyId: number): Promise<void> {
+  await  request.delete<void>(`/api/apply/${applyId}`)
+}
+
+export async function downloadLicense(applyId: number): Promise<Blob> {
+  return http.get(`/api/apply/${applyId}/license`, { responseType: "blob" })
 }
